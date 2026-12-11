@@ -24,7 +24,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          fetch-depth: 3
+          fetch-depth: 4
           persist-credentials: false
 
       - name: Use the unmodified source for the baseline
@@ -47,8 +47,10 @@ jobs:
         run: |
           pnpm run build:electron-vite --mode e2e
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          pnpm run ensure:electron-runtime
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $env:SKIP_BUILD = '1'
-          pnpm run test:e2e tests/e2e/golden-journeys/golden-explorer-copy-path.spec.ts --workers=1 --output=artifacts
+          node ./node_modules/@playwright/test/cli.js test --config tests/playwright.config.ts --project=electron-headless tests/e2e/golden-journeys/golden-explorer-copy-path.spec.ts --workers=1 --output=artifacts
 
       - uses: actions/upload-artifact@v7
         if: always()
