@@ -1,0 +1,59 @@
+name: Windows Explorer Copy Path
+
+on:
+  push:
+    branches: [test/explorer-copy-path-windows]
+
+permissions:
+  contents: read
+
+jobs:
+  explorer:
+    if: github.repository == 'w-seok/orca'
+    runs-on: windows-2022
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        version: [before, after]
+    env:
+      ORCA_BACKGROUND_LAUNCH: '1'
+      ORCA_COPY_PATH_ISOLATED: '1'
+      ORCA_COPY_PATH_EXPECTED: ${{ matrix.version }}
+
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+
+      - name: Use the unmodified source for the baseline
+        if: matrix.version == 'before'
+        shell: pwsh
+        run: |
+          $spec = 'tests/e2e/golden-journeys/golden-explorer-copy-path.spec.ts'
+          $copy = Join-Path $env:RUNNER_TEMP 'golden-explorer-copy-path.spec.ts'
+          Copy-Item -LiteralPath $spec -Destination $copy
+          git checkout --detach 1b2147fed4bf494a2e60cd1a8defac90d293759f
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item -LiteralPath $copy -Destination $spec
+
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: electron
+
+      - name: Build Electron and run the Explorer test
+        shell: pwsh
+        run: |
+          pnpm run build:electron-vite --mode e2e
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:SKIP_BUILD = '1'
+          pnpm run test:e2e tests/e2e/golden-journeys/golden-explorer-copy-path.spec.ts --workers=1 --output=artifacts
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: windows-explorer-copy-path-${{ matrix.version }}
+          path: artifacts/
+          retention-days: 14
+          if-no-files-found: warn
